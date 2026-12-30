@@ -1,7 +1,7 @@
-// src/models/mistral5/prompt_peer.cpp - a prompt pass of GGUF experts with one second card that the main card reaches only through
-// the host: the second card computes its homes' pairs where they live, stages part of each layer's page-locked RAM experts over its
-// own link and computes theirs too, and sends back one weighted partial row a token. Its experts then cross no link, and
-// the RAM experts' copies are split between the two cards' links.
+// src/models/mistral5/prompt_peer.cpp - a prompt pass of GGUF or MXFP4 experts with one second card: it computes its homes'
+// pairs where they live, stages part of each layer's page-locked RAM experts over its own link and computes theirs too, and
+// sends back one weighted partial row a token. Its experts then cross no link, and the RAM experts' copies are split
+// between the two cards' links.
 #include "models/mistral5/prompt.hpp"
 
 #include "basalt/core/cuda_cc.hpp"
@@ -58,15 +58,19 @@ void PromptPath::close_peer_run() {
     pr_ = PeerRun{};
 }
 
-// One second card that holds expert homes and that the main card cannot reach card to card: its pairs run there. The
-// buffers are held for the session (a chunk's rows, the second card's product blocks and the host hand-off).
+// One second card that holds expert homes: its pairs run there. The buffers are held for the session (a chunk's rows, the
+// second card's product blocks and the host hand-off).
 void PromptPath::open_peer_run() {
     core::ExpertTier* tier = m_.tier();
     const Geometry& g = m_.geo();
-    if (tier->peers().size() != 1 || direct_[0] || !gguf_int8_) return;
+    const bool mxfp4_pack = std::all_of(m_.pack().experts.begin(), m_.pack().experts.begin() + g.n_moe,
+                                        [](const ExpertLayer& e) { return e.mxfp4(); });
+    if (tier->peers().size() != 1 || tier->peer_homes() <= 0 || !(gguf_int8_ || mxfp4_pack)) return;
     const int NE = g.n_expert, NL = g.n_moe, k = g.n_used, LT = g.n_latent, F = g.n_ff_exp;
     constexpr int B = PeerRun::kBlock;
     const int64_t P = (int64_t) B * k, Q = PeerRun::kPairs;
+    // an MXFP4 product takes a whole block's pairs at once; the GGUF ones work in segments of Q pairs at a time
+    const int64_t Qx = std::max(Q, gguf_int8_ ? 0 : P);
     const int dev = tier->peers()[0]->device();
     // the products are compiled for this build's own architecture only, which a later minor version of the same major runs too
     int major = 0, minor = 0;
@@ -100,8 +104,8 @@ void PromptPath::open_peer_run() {
         int32_t* rows = (int32_t*) a((size_t) Q * 4);
         pr_.card.rows = rows, pr_.card.tok = pr_.tok, pr_.card.dst = pr_.dst;
         pr_.card.pairs = Q;
-        pr_.card.xq_lat = a(mmq::q8_bytes(Q, LT)), pr_.card.xq_h = a(mmq::q8_bytes(Q, F));
-        pr_.card.h = (float*) a((size_t) Q * F * 4);
+        pr_.card.xq_lat = a(mmq::q8_bytes(Qx, LT)), pr_.card.xq_h = a(mmq::q8_bytes(Qx, F));
+        pr_.card.h = gguf_int8_ ? (float*) a((size_t) Q * F * 4) : nullptr;
         pr_.card.bounds = (int32_t*) a((size_t) (NE + 1) * 4);
         pr_.up = (const void**) a((size_t) NL * NE * sizeof(void*));
         pr_.dn = (const void**) a((size_t) NL * NE * sizeof(void*));
@@ -205,12 +209,48 @@ bool PromptPath::write_peer_tables(const std::vector<const void*>& up, const std
            cudaMemcpy((void*) pr_.dn, dn.data(), dn.size() * sizeof(void*), cudaMemcpyHostToDevice) == cudaSuccess;
 }
 
+// A block of layer l's pairs on the second card, the layer's weights MXFP4: the block's rows sorted by expert (pr_.bounds,
+// pr_.tok, pr_.dst), the latent rows quantized to q8_1 and gathered by token, the up product with the squared ReLU into the
+// hidden q8_1 rows, the down product into pr_.out.
+void PromptPath::mxfp4_products(int l, const float* lat, int rows, cudaStream_t st) const {
+    const Geometry& g = m_.geo();
+    const int NE = g.n_expert, k = g.n_used, LT = g.n_latent, F = g.n_ff_exp;
+    const int64_t P = (int64_t) rows * k;
+    mmq::quantize(lat, pr_.tok, pr_.card.xq_lat, kTypeMxfp4, LT, LT, P, st);
+    mmq::Product up;
+    up.type = kTypeMxfp4;
+    up.w_rows = F;
+    up.w_cols = LT;
+    up.n = NE;
+    up.w_ptrs = pr_.card.up;
+    up.xq = pr_.card.xq_lat;
+    up.bounds = pr_.bounds;
+    up.total_rows = P;
+    up.max_rows = rows;
+    up.relu2_q8 = pr_.card.xq_h;
+    up.relu2_cap = g.clamp;
+    pr_.mmq->run(up, st);
+    mmq::Product dn = up;
+    dn.relu2_q8 = nullptr;
+    dn.colmajor_w4 = m_.tier() && m_.tier()->fmt(l).sparse_down;
+    dn.w_rows = LT;
+    dn.w_cols = F;
+    dn.w_ptrs = pr_.card.dn;
+    dn.xq = pr_.card.xq_h;
+    dn.ids = pr_.dst;
+    dn.dst = pr_.out;
+    dn.ld_dst = LT;
+    pr_.mmq->run(dn, st);
+}
+
 // The second card's pairs of layer l: the rows, choices and weights out to it through the host, its products in blocks of kBlock
-// rows, the weighted partial rows back to the host. The main card's products take the choices returned.
+// rows (the MMQ products for a GGUF layer, the int8 ones for an MXFP4 layer), the weighted partial rows back to the host. The
+// main card's products take the choices returned.
 const int32_t* PromptPath::experts_peer(int l, const float* lat, const int32_t* ids, int rows, cudaStream_t st) {
     const Geometry& g = m_.geo();
     const int NE = g.n_expert, k = g.n_used, LT = g.n_latent;
     constexpr int B = PeerRun::kBlock;
+    const bool iq = m_.pack().experts[(size_t) l].gu_type != kTypeMxfp4;
     const size_t lat_bytes = (size_t) rows * LT * 4, pair_bytes = (size_t) rows * k * 4;
     const auto bounds = [&](int r0) { return pr_.h_bounds + (size_t) (r0 / B) * iq_host_ints(); };
     prompt_split(ids, rows * k, pr_.map + (size_t) l * NE, pr_.mine, pr_.theirs, st);
@@ -220,12 +260,14 @@ const int32_t* PromptPath::experts_peer(int l, const float* lat, const int32_t* 
     peer_check(cudaMemcpyAsync(pr_.h_ids, pr_.theirs, pair_bytes, cudaMemcpyDeviceToHost, pr_.link));
     peer_check(cudaMemcpyAsync(pr_.h_rw, pr_.weights, pair_bytes, cudaMemcpyDeviceToHost, pr_.link));
     peer_check(cudaEventRecord(pr_.sent, pr_.link));
-    // iq_products needs a block's bounds on the host. The main card counts them, so the host does not wait for the second one.
-    for (int r0 = 0; r0 < rows; r0 += B) {
-        bk::moe_sort(pr_.theirs + (size_t) r0 * k, std::min(B, rows - r0), k, NE, eb_.sort_scr, eb_.bounds, eb_.tok, eb_.dst, nullptr, st);
-        peer_check(cudaMemcpyAsync(bounds(r0), eb_.bounds, (size_t) (NE + 1) * 4, cudaMemcpyDeviceToHost, st));
+    if (iq) {
+        // iq_products needs a block's bounds on the host. The main card counts them, so the host does not wait for the second one.
+        for (int r0 = 0; r0 < rows; r0 += B) {
+            bk::moe_sort(pr_.theirs + (size_t) r0 * k, std::min(B, rows - r0), k, NE, eb_.sort_scr, eb_.bounds, eb_.tok, eb_.dst, nullptr, st);
+            peer_check(cudaMemcpyAsync(bounds(r0), eb_.bounds, (size_t) (NE + 1) * 4, cudaMemcpyDeviceToHost, st));
+        }
+        peer_check(cudaStreamSynchronize(st));
     }
-    peer_check(cudaStreamSynchronize(st));
     {
         const core::OnDevice on(pr_.dev);
         peer_check(cudaStreamWaitEvent(pr_.st, pr_.sent, 0));
@@ -237,8 +279,13 @@ const int32_t* PromptPath::experts_peer(int l, const float* lat, const int32_t* 
         for (int r0 = 0; r0 < rows; r0 += B) {
             const int n = std::min(B, rows - r0);
             const int32_t* own = pr_.ids + (size_t) r0 * k;
+            // the pairs the main card computes keep a token that reads the block's first row: their outputs are never read
+            if (!iq) peer_check(cudaMemsetAsync(pr_.tok, 0, (size_t) n * k * 4, pr_.st));
             bk::moe_sort(own, n, k, NE, pr_.sort_scr, pr_.bounds, pr_.tok, pr_.dst, nullptr, pr_.st);
-            iq_products(pr_.card, l, pr_.lat + (size_t) r0 * LT, bounds(r0), pr_.out, pr_.st);
+            if (iq)
+                iq_products(pr_.card, l, pr_.lat + (size_t) r0 * LT, bounds(r0), pr_.out, pr_.st);
+            else
+                mxfp4_products(l, pr_.lat + (size_t) r0 * LT, n, pr_.st);
             prompt_partial(pr_.out, own, pr_.rw + (size_t) r0 * k, n, k, LT, pr_.part + (size_t) r0 * LT, pr_.st);
         }
         peer_check(cudaMemcpyAsync(pr_.h_part, pr_.part, lat_bytes, cudaMemcpyDeviceToHost, pr_.st));

@@ -5,8 +5,9 @@
 // codes widened to E4M3 against MXFP8 rows on the same tensor cores (W4A8), grouped by expert and read in place: the
 // card's from the tier, the others copied from the RAM tier, or read ahead from the pack file, into one or two staging
 // buffers. GGUF experts run on the decode windows' products (prompt_iq.cpp) or, below sm_89 where a pass
-// copies whole layers in, on MMQ (prompt_iq_int8.cpp), and a second card can compute part of them (prompt_peer.cpp).
-// The squared ReLU of the MLPs and the routed experts runs in the up product's epilogue, which writes the down
+// copies whole layers in, on MMQ (prompt_iq_int8.cpp), and a second card can compute part of them (prompt_peer.cpp),
+// as it can for MXFP4 experts. The squared ReLU of the MLPs and the routed experts runs in the up product's epilogue,
+// which writes the down
 // product's MXFP8 rows. The path's buffers and the staging are borrowed from the tier's copies while prompts are read
 // (ExpertTier::lend) and given back when the conversation decodes again (end).
 #pragma once
@@ -273,7 +274,8 @@ private:
     ExpertBufs eb_;
     // MXFP4 experts below sm_89 (int8_experts): q8_1 rows of the latent and of H.
     void int8_experts(int l, const float* lat, const int32_t* ids, int rows, float* out, cudaStream_t st);
-    // GGUF experts on MMQ (prompt_iq_int8.cpp): what a card's products work in
+    // GGUF experts on MMQ (prompt_iq_int8.cpp) and the second card's MXFP4 products (prompt_peer.cpp): what a card's MMQ
+    // products work in
     struct IqCard {
         prefill::mmq::Context* mmq = nullptr;
         int64_t pairs = 0;                         // the most a product takes
@@ -289,6 +291,9 @@ private:
     void iq_experts(int l, const float* lat, const int32_t* ids, int rows, float* out, cudaStream_t st);
     /// `host`: iq_host_ints() page-locked ones, moe_sort's bounds first (read back already); the products' bounds go behind.
     void iq_products(const IqCard& c, int l, const float* lat, int32_t* host, float* out, cudaStream_t st) const;
+    /// The second card's pairs of MXFP4 layer l in a block of rows: the int8 products on the q8_1 latent and hidden rows
+    /// (pr_.bounds, pr_.tok, pr_.dst hold the block's sort), the down product into pr_.out.
+    void mxfp4_products(int l, const float* lat, int rows, cudaStream_t st) const;
     int iq_host_ints() const { return 4 * m_.geo().n_expert + 4; }
     bool gguf_int8_ = false;        // every text layer's experts are GGUF ones and run there, whole layers copied in
     int64_t iq_pairs_ = 0;          // the pairs whose H h_ holds
@@ -340,12 +345,12 @@ private:
     bool open_bounce(std::string& err);
     uint8_t* bounce_slot(int b, int j) const { return bounce_.host + ((size_t) b * bounce_.n + j) * m_.stage_slot(); }
     std::vector<std::vector<Staged>> ram_;           // [moe layer] the experts copied in, by staging slot
-    // One second card that the main card reaches only through the host (prompt_peer.cpp), for packs of GGUF experts: it computes
-    // the pairs of its homes and of part of each layer's page-locked RAM experts, which it stages over its own link two layers
-    // ahead, and one weighted partial row a token comes back through the host. Neither is staged on the main card.
+    // One second card (prompt_peer.cpp), for packs of GGUF or MXFP4 experts: it computes the pairs of its homes and of part of
+    // each layer's page-locked RAM experts, which it stages over its own link two layers ahead, and one weighted partial row a
+    // token comes back through the host. Neither is staged on the main card.
     struct PeerRun {
         static constexpr int kBlock = 4096;    // the rows sorted at once on it
-        static constexpr int kPairs = 8192;    // the most pairs a product
+        static constexpr int kPairs = 8192;    // the most pairs a GGUF product takes at once
         bool enabled = false;                  // opened at init
         bool active = false;                   // in this read
         int dev = -1;
