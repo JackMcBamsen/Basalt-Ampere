@@ -35,6 +35,7 @@
 #include <atomic>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
 
 // One translation unit on purpose.  A .cu file is one CUDA module, and a module loads as a whole at the first use of
 // any of its kernels (the engine loads kernels lazily).  The .cuh parts are this file's sections by role, included
@@ -267,6 +268,14 @@ void top_rows(const float* scores, int n, int K, int32_t* out, int out_ld, int32
 
 size_t top_rows_workspace_bytes(int max_rows) { return sel_bytes(max_rows); }
 
+// top_rows's selection on the 12-bit histogram kernel, launched as the prompt path launches it (one block per
+// token, the call's positions): the parity test's hook to run both kernels over identical scores.
+void top_rows12(const float* scores, int n, int K, int32_t* out, int out_ld, int32_t* out_n, const int32_t* pos,
+                int n_tokens, int ratio, void* stream) {
+    cudaStream_t s = as_stream(stream);
+    topk_kernel12<<<n_tokens, kTopkThreads, 0, s>>>(scores, n, K, out, out_ld, out_n, pos, ratio, 0);
+}
+
 void indexer_weights(const IndexerArgs& a, const float* x, int n_tokens, void* workspace, void* stream) {
     if (n_tokens < 1 || n_tokens > kMaxT || a.n_comp < 1) basalt::throw_invalid("indexer_weights: bad args");
     gemv_bf16(a.w_proj, x, n_tokens, a.n_embd, kIdxHeads, carve(workspace, a.n_comp).iw, stream);
@@ -447,7 +456,13 @@ void indexer_select_batch(const IndexerArgs& a, const float* qr, const float* x,
                                                       kMaxCandBlocks, a.cand_n, pos, a.ratio, a.block_size);
         check_launch("cand_blocks");
     }
-    topk_kernel<<<n_tokens, kTopkThreads, 0, s>>>(w.scores, a.n_comp, kTopK, a.out_ids, kTopK, a.out_n, pos, a.ratio, 0);
+    {
+        static const bool topk12 = [] { const char* e = std::getenv("BASALT_TOPK12"); return e && e[0] != '0'; }();
+        if (topk12)
+            topk_kernel12<<<n_tokens, kTopkThreads, 0, s>>>(w.scores, a.n_comp, kTopK, a.out_ids, kTopK, a.out_n, pos, a.ratio, 0);
+        else
+            topk_kernel<<<n_tokens, kTopkThreads, 0, s>>>(w.scores, a.n_comp, kTopK, a.out_ids, kTopK, a.out_n, pos, a.ratio, 0);
+    }
     check_launch("idx_topk");
 }
 

@@ -358,6 +358,7 @@ void PrefillFfnImpl::chunk_layers(const std::vector<int>& tokens) {
     run_layers_ = (int) tokens.size();
     layer_tokens_ = tokens;
     early_layer_ = -1;
+    pred_layer_ = -1;
     if (!has_stq_) recent_.resize(tokens.size());
 }
 
@@ -489,6 +490,11 @@ bool PrefillFfnImpl::plan_routed(int il, int T, const int32_t* ids, const float*
     const cudaEvent_t input_ready = staged ? ids_ev_in_ : nullptr;
     if (tier_ && !plan_share(il, T, x, w, by, used, *sh, map_h, stream, err, input_ready)) return false;
     const int tl = il - tier_lo_;
+    if (ffn_prof_ && pred_layer_ != il) {   // R0: freeze what stage_next(il-1) would have staged for this layer
+        pred_.clear();
+        if (il != tier_lo_ && (size_t) tl < recent_.size()) pred_ = recent_[(size_t) tl];
+        pred_layer_ = il;
+    }
     if ((size_t) tl < recent_.size())
         recent_[(size_t) tl].assign(used.begin(),
                                     used.begin() + std::min<size_t>(used.size(), prefillp::EarlyExperts::kSlots));
@@ -698,6 +704,13 @@ bool PrefillFfnImpl::routed(int il, int T, const float* x, const int32_t* ids, c
     const bool zero_copy = use_iq || direct_weights(el, g_);
     const bool early = il == early_layer_;
     early_layer_ = -1;
+    // R0: same freeze as plan_routed(), for the unplanned path: freeze what stage_next(il-1)
+    // would have staged, before this layer overwrites recent_[tl].
+    if (ffn_prof_ && pred_layer_ != il) {
+        pred_.clear();
+        if (il != tier_lo_ && (size_t) tl < recent_.size()) pred_ = recent_[(size_t) tl];
+        pred_layer_ = il;
+    }
     if ((size_t) tl < recent_.size())
         recent_[(size_t) tl].assign(used.begin(),
                                     used.begin() + std::min<size_t>(used.size(), prefillp::EarlyExperts::kSlots));
@@ -708,6 +721,16 @@ bool PrefillFfnImpl::routed(int il, int T, const float* x, const int32_t* ids, c
         if (use_iq) iq::quantize_act(x, T, g_.n_embd, xq_tok_, st);
         else mmq::quantize(x, nullptr, xq_tok_, el.gu_type, g_.n_embd, g_.n_embd, T, st);
     }
+
+    // R0: weight every main-card expert this layer stages from pinned RAM by its rows; pred_ marks the guessed ones.
+    // Reads only what the loop below already reads: no extra lookups, copies or stream work.
+    prof_pred_hit_ = prof_pred_total_ = 0;
+    auto r0_note = [&](int e, const core::ExpertTier::Source& src) {
+        if (!ffn_prof_ || !src.pinned || src.dev) return;
+        const int64_t w = (int64_t) by[(size_t) e].size() * (int64_t) el.blob_bytes;
+        prof_pred_total_ += w;
+        if (std::binary_search(pred_.begin(), pred_.end(), e)) prof_pred_hit_ += w;
+    };
 
     // the main card's rows first, in launch order; the second card's and the CPU's blocks after them
     int64_t pos = 0;
@@ -738,6 +761,7 @@ bool PrefillFfnImpl::routed(int il, int T, const float* x, const int32_t* ids, c
             for (int q = 0; q < nb; ++q) {
                 const int e = used[b0 + (size_t) q];
                 const core::ExpertTier::Source src = tier_ ? tier_->locate(tl, e) : core::ExpertTier::Source{};
+                r0_note(e, src);
                 if (src.pinned && zero_copy) {
                     uint8_t* dst = B.blobs + stride * (size_t) q;
                     down[nd++] = {dst + L.down_off, src.pinned + L.down_off};
@@ -755,6 +779,7 @@ bool PrefillFfnImpl::routed(int il, int T, const float* x, const int32_t* ids, c
                 uint8_t* dst = destination(q);
                 core::ExpertTier::Source src;
                 if (tier_) src = tier_->locate(tl, e);
+                r0_note(e, src);
                 if (src.dev && zero_copy) {
                     B.h_w_gu[q] = src.dev;
                     B.h_w_dn[q] = src.dev + L.down_off;
@@ -873,10 +898,12 @@ bool PrefillFfnImpl::routed(int il, int T, const float* x, const int32_t* ids, c
     ffn_mark(3, st);
     if (ffn_prof_ && ffn_ev_ok_ && cudaEventSynchronize(ffn_ev_[3]) == cudaSuccess) {
         basalt::log::info("basalt deepseek41",
-            "FFNPROF il=%d T=%d prepare=%.1f shared=%.1f loop=%.1f share=%.1f sum=%.1f total=%.1f ram=%d take=%d main_exp=%d peer_exp=%d cpu_rows=%lld main_rows=%lld peer_rows=%lld main_mb=%.0f",
+            "FFNPROF il=%d T=%d prepare=%.1f shared=%.1f loop=%.1f share=%.1f sum=%.1f total=%.1f ram=%d take=%d main_exp=%d peer_exp=%d cpu_rows=%lld main_rows=%lld peer_rows=%lld main_mb=%.0f pred_hit=%.1f pred_bytes=%.0f total_bytes=%.0f",
             il, T, ffn_ms(6, 7), ffn_ms(4, 5), ffn_ms(0, 1), ffn_ms(1, 2), ffn_ms(2, 3), ffn_ms(0, 3),
             prof_ram_, prof_take_, prof_main_exp_, prof_peer_exp_, (long long) prof_cpu_rows_,
-            (long long) prof_main_rows_, (long long) prof_peer_rows_, prof_main_bytes_ / 1048576.0);
+            (long long) prof_main_rows_, (long long) prof_peer_rows_, prof_main_bytes_ / 1048576.0,
+            prof_pred_total_ > 0 ? 100.0 * (double) prof_pred_hit_ / (double) prof_pred_total_ : -1.0,
+            (double) prof_pred_hit_ / 1048576.0, (double) prof_pred_total_ / 1048576.0);
     } else if (ffn_prof_) cudaGetLastError();
     return stage_next(il, err);
 }

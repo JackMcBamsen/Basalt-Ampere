@@ -271,14 +271,17 @@ void PromptPath::quantize_latent(const float* lat, int rows, cudaStream_t st) {
 void PromptPath::experts(int l, const float* lat, const int32_t* ids, int rows, float* out, cudaStream_t st, bool lat_ready) {
     const Geometry& g = m_.geo();
     const int NE = g.n_expert, LT = g.n_latent;
-    if (!kPreSm89 && !lat_ready) quantize_latent(lat, rows, st);
-    if (kPreSm89 && !routed_ && rows > kInt8Rows) {
+    const bool native = !m_.pack().experts[(size_t) l].mxfp4();   // (never routed or beside a scan)
+    if (!kPreSm89 && !native && !lat_ready) quantize_latent(lat, rows, st);
+    if (kPreSm89 && !native && !routed_ && rows > kInt8Rows) {
         cudaMemcpyAsync(route_act_, lat, (size_t) rows * LT * sizeof(float), cudaMemcpyDeviceToDevice, st);
         lat = reinterpret_cast<const float*>(route_act_);
     }
     if (staging_ && routed_) return experts_routed(l, lat, ids, rows, out, st);
     if (staging_) cudaStreamWaitEvent(st, copied_[l % banks_], 0);
-    if (kPreSm89) {
+    if (native) {
+        native_experts(l, lat, ids, rows, out, st);
+    } else if (kPreSm89) {
         int8_experts(l, lat, ids, rows, out, st);
     } else {
         const bool colmajor_dn = m_.tier() && m_.tier()->fmt(l).sparse_down;
@@ -291,7 +294,7 @@ void PromptPath::experts(int l, const float* lat, const int32_t* ids, int rows, 
     if (staging_ && !hold_) {
         cudaEventRecord(done_[l % banks_], st);   // only the last chunk releases the layer's staging
         // Let the first sort and products launch before another transfer can block their first use.
-        if (l + 1 < g.n_moe) {
+        if (l + 1 < g.n_moe && !selective_) {
             std::string err;
             if (!issue(l + 1, rows, st, err)) throw std::runtime_error(err);
         }

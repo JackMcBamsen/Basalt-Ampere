@@ -362,6 +362,12 @@ private:
     int prof_ram_ = 0, prof_take_ = 0, prof_peer_exp_ = 0, prof_main_exp_ = 0;
     int64_t prof_cpu_rows_ = 0, prof_main_rows_ = 0, prof_peer_rows_ = 0;
     double prof_main_bytes_ = 0.0;
+    // R0 probe (measurement only): the pinned staging bytes of this layer that `recent_` -- what stage_next() would
+    // stage -- would have covered. pred_ holds recent_[tl] as stage_next(il-1) would have read it, before this
+    // chunk's layer overwrote it; empty for a chunk's first layer, which no speculative copy can reach.
+    std::vector<int> pred_;                            // recent_[tl] as predicted, ascending expert ids
+    int pred_layer_ = -1;                              // the il pred_ was captured for, reset by chunk_layers()
+    int64_t prof_pred_hit_ = 0, prof_pred_total_ = 0;  // this layer's rows-weighted blob bytes, hit and total
     void ffn_mark(int i, cudaStream_t st) {
         if (!ffn_prof_ || !ffn_ev_ok_) return;
         if (cudaEventRecord(ffn_ev_[i], st) != cudaSuccess) cudaGetLastError();
