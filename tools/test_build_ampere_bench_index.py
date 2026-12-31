@@ -224,6 +224,20 @@ class ReleaseTagsTest(unittest.TestCase):
             self.assertIs(data["release_tags"], True)
             self.assertEqual(data["runs"][0]["release"], "v0.11.0-ampere.4")
 
+    def test_check_repair_command_keeps_release_tags(self):
+        with tempfile.TemporaryDirectory() as td:
+            row = make_row()
+            row["commit"] = "f81bbd5e3f"
+            write_community_dir(td, [row])
+            out_path = os.path.join(td, "index.json")
+            self.assertEqual(build_ampere_bench_index.main(["--dir", td, "--out", out_path]), 0)  # built without tags
+            done = subprocess.CompletedProcess(["git"], 0, stdout=LS_REMOTE, stderr="")
+            with mock.patch.object(build_ampere_bench_index.subprocess, "run", return_value=done), \
+                    mock.patch("builtins.print") as out:
+                rc = build_ampere_bench_index.main(["--dir", td, "--out", out_path, "--release-tags", "origin", "--check"])
+            self.assertEqual(rc, 1)
+            self.assertIn(f"--dir {td} --release-tags origin --out {out_path}", out.call_args[0][0])
+
     def test_release_tags_refused_with_reference_blackwell(self):
         with mock.patch("sys.stderr"):
             rc = build_ampere_bench_index.main(["--reference-blackwell", "x", "--release-tags", "origin", "--dry-run"])

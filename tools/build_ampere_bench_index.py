@@ -259,9 +259,11 @@ def main(argv=None):
             print(f"{args.out}: {e}")
             return 1
         if existing != text:
-            print(
-                f"{args.out}: out of date; run: python3 tools/build_ampere_bench_index.py --dir {args.dir} --out {args.out}"
-            )
+            if args.reference_blackwell:
+                source = f"--reference-blackwell {args.reference_blackwell} --ampere-dir {args.ampere_dir}"
+            else:
+                source = f"--dir {args.dir}" + (f" --release-tags {args.release_tags}" if args.release_tags else "")
+            print(f"{args.out}: out of date; run: python3 tools/build_ampere_bench_index.py {source} --out {args.out}")
             return 1
         print(f"{args.out}: up to date ({len(index['runs'])} runs)")
         return 0

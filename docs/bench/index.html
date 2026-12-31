@@ -191,6 +191,7 @@ footer { color: var(--muted); font-size: 13px; margin-top: 18px; text-align: cen
 const CFG = window.BENCH, URLP = new URLSearchParams(location.search);
 const LOCK_GPU = URLP.get('gpu') || CFG.gpu || '';
 const FIELDS = ['gpu_label', 'engine', 'version', 'model', 'quant', 'drafter'];
+const sortKey = (f, v) => (f === 'version' ? String(v).replace(/^v(?=\d)/, '') : String(v)); // a release (v0.12.0-ampere.2) sorts with the untagged 0.12.0 by its number
 const METRICS = [
   ['dec_chat', 'Decode, chat (conv) tok/s', true], ['dec_struct', 'Decode, structured tok/s', true], ['dec_prose', 'Decode, prose tok/s', true],
   ['prefill_16k', 'Prefill 16K tok/s', true], ['prefill_64k', 'Prefill 64K tok/s', true], ['prefill_23k', 'Prefill 23K tok/s', true],
@@ -329,7 +330,7 @@ function sync() { // filters into the address bar, so a view can be linked
 function options() { // each list shows the values left by the other filters
   for (const f of FIELDS) {
     const el = $('f-' + f), others = pool().filter((r) => FIELDS.every((g) => g === f || !S.f[g] || String(r[g]) === S.f[g]));
-    const vals = [...new Set(others.map((r) => r[f]).filter((v) => v !== '' && v !== null && v !== undefined))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+    const vals = [...new Set(others.map((r) => r[f]).filter((v) => v !== '' && v !== null && v !== undefined))].sort((a, b) => sortKey(f, a).localeCompare(sortKey(f, b), undefined, { numeric: true }));
     if (S.f[f] && !vals.includes(S.f[f])) vals.push(S.f[f]);
     el.replaceChildren(new Option('All', ''), ...vals.map((v) => new Option(v, v))); el.value = S.f[f];
   }
@@ -675,7 +676,7 @@ function toggleOpen(id, keepFocus) { // keepFocus: the disclosure button keeps t
 function drawTable(rows) {
   const tb = $('tbl').tBodies[0]; tb.replaceChildren();
   const { k, d } = S.sort, nul = (v) => v === null || v === undefined || v === '';
-  rows = rows.slice().sort((a, b) => (nul(a[k]) ? 1 : nul(b[k]) ? -1 : (typeof a[k] === 'number' ? (a[k] - b[k]) : String(a[k]).localeCompare(String(b[k]), undefined, { numeric: true })) * d));
+  rows = rows.slice().sort((a, b) => (nul(a[k]) ? 1 : nul(b[k]) ? -1 : (typeof a[k] === 'number' ? (a[k] - b[k]) : sortKey(k, a[k]).localeCompare(sortKey(k, b[k]), undefined, { numeric: true })) * d));
   for (const th of $('tbl').tHead.rows[0].cells) th.setAttribute('aria-sort', th.dataset.k === k ? (d > 0 ? 'ascending' : 'descending') : 'none');
   $('count').textContent = `(${rows.length})`;
   for (const r of rows) {
