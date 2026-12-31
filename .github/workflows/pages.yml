@@ -4,6 +4,7 @@ on:
   push:
     branches: [ampere-sm86]
     paths:
+      - "docs/index.html"
       - "docs/bench/**"
       - "docs/ampere-community/**"
       - "docs/community/runs/**"
