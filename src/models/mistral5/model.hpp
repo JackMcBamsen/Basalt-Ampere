@@ -22,7 +22,9 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace basalt::models::mistral5 {
@@ -36,8 +38,8 @@ constexpr float kVheadDepth = 7.0f;
 static_assert(kSoloRows <= 32);
 
 constexpr int64_t kDefaultContext = 32768;
-/// The format of the MTP block's key/value rows, whatever --kv says.
-constexpr KvFmt kMtpKvFmt = KvFmt::Fp8;
+/// The format of the MTP block's key/value rows: FP8 unless --kv has NVFP4 values.
+constexpr KvFmt mtp_kv_fmt(KvFmt kv) { return value_fmt(kv) == KvFmt::Nvfp4 ? kv : KvFmt::Fp8; }
 constexpr int kMaxSecondCards = 5;   // --gpu-mode peer: the experts' blocks of layers on up to five cards beside the main one
 /// MTP drafts after an anchor at most (the pack's depth caps it).
 constexpr int kMaxDrafts = 3;
@@ -87,7 +89,7 @@ struct BlockWeights {
     Mx8 up, down;     ///< a dense MLP block's
     MoeWeights moe;   ///< layer -1: none
 };
-/// The MTP block: its input projection of [rms(embedding) | rms(hidden)], a sparse attention with FP8 caches (kMtpKvFmt), the
+/// The MTP block: its input projection of [rms(embedding) | rms(hidden)], a sparse attention with its own caches (mtp_kv_fmt), the
 /// routed and shared experts, and its final norm before the model's head.
 struct MtpWeights {
     const float *enorm = nullptr, *hnorm = nullptr, *norm = nullptr, *attn_norm = nullptr, *ffn_norm = nullptr;
@@ -347,8 +349,12 @@ private:
     std::vector<Session*> sessions_;
 };
 
-/// A K/V format by the name --kv gives it.
-constexpr const char* kv_name(KvFmt kv) { return kv == KvFmt::Fp8 ? "fp8" : "int8"; }
+/// The K/V format --kv names; none for a name this model does not take.
+inline std::optional<KvFmt> kv_named(std::string_view name) {
+    for (const KvFmt f : {KvFmt::Fp8, KvFmt::Int8, KvFmt::Nvfp4, KvFmt::K8v4})
+        if (name == kv_name(f)) return f;
+    return std::nullopt;
+}
 /// --draft-vocab FILE (empty: the shipped list; `none`: the whole head), set while the flags are read.
 std::string& draft_vocab_file();
 /// --prompt-tight-staging: the prompt path may read with less expert staging than two whole layers.
