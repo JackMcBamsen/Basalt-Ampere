@@ -277,7 +277,7 @@ void PromptPath::experts(int l, const float* lat, const int32_t* ids, int rows, 
     const bool native = !m_.pack().experts[(size_t) l].mxfp4();   // (never routed)
     if (!kPreSm89 && !native && !lat_ready) quantize_latent(lat, rows, st);
     // the products' rows can cover the latents (lay_work), which a later product or the second card's copy still reads
-    if (kPreSm89 && !routed_ && (gguf_int8_ || (!native && rows > kInt8Rows))) {
+    if (kPreSm89 && !routed_ && (gguf_int8_ || (!native && (rows > kInt8Rows || pr_.active)))) {
         cudaMemcpyAsync(route_act_, lat, (size_t) rows * LT * sizeof(float), cudaMemcpyDeviceToDevice, st);
         lat = reinterpret_cast<const float*>(route_act_);
     }
