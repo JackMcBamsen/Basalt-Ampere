@@ -234,6 +234,8 @@ void PromptPath::int8_experts(int l, const float* lat, const int32_t* ids, int r
     const int NE = g.n_expert, k = g.n_used, LT = g.n_latent, F = g.n_ff_exp;
     for (int r = 0; r < rows; r += (int) kInt8Rows) {
         const int n = (int) std::min<int64_t>(kInt8Rows, rows - r), P = n * k;
+        // the pairs the second card computes (ids < 0) gather the block's first row; their outputs are never read
+        if (pr_.active) cudaMemsetAsync(eb_.tok, 0, (size_t) P * 4, st);
         bk::moe_sort(ids + (size_t) r * k, n, k, NE, eb_.sort_scr, eb_.bounds, eb_.tok, eb_.dst, nullptr, st);
         mmq::quantize(lat + (size_t) r * LT, eb_.tok, xq_int8_, kTypeMxfp4, LT, LT, P, st);
         mmq::Product up;
@@ -275,7 +277,7 @@ void PromptPath::experts(int l, const float* lat, const int32_t* ids, int rows, 
     const bool native = !m_.pack().experts[(size_t) l].mxfp4();   // (never routed)
     if (!kPreSm89 && !native && !lat_ready) quantize_latent(lat, rows, st);
     // the products' rows can cover the latents (lay_work), which a later product or the second card's copy still reads
-    if (kPreSm89 && !routed_ && (gguf_int8_ || (!native && rows > kInt8Rows))) {
+    if (kPreSm89 && !routed_ && (gguf_int8_ || (!native && (rows > kInt8Rows || pr_.active)))) {
         cudaMemcpyAsync(route_act_, lat, (size_t) rows * LT * sizeof(float), cudaMemcpyDeviceToDevice, st);
         lat = reinterpret_cast<const float*>(route_act_);
     }
