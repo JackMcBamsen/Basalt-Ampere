@@ -46,7 +46,9 @@
       ref: o.ref || '',
       set: o.set || run.preset || 'community-1',
       engine: o.engine || 'Basalt-Ampere',
-      version: run.engine_version || '',
+      // the release tag on the run's commit when the index was built with tags (--release-tags); an untagged
+      // commit in such an index (a branch head, a pull request) says so, and its commit stays in the row details
+      version: run.release || (o.releases && run.commit && run.engine_version ? run.engine_version + ' (untagged)' : run.engine_version || ''),
       commit: run.commit || '',
       date: run.date || '',
       model: run.model || '',
@@ -91,7 +93,8 @@
   // index.json -> rows; a bare list of run files works too.
   function parse(json, link, opts) {
     const runs = Array.isArray(json) ? json : (json && Array.isArray(json.runs) ? json.runs : []);
-    return { rows: runs.filter((x) => x && typeof x === 'object').map((x) => row(x, link, opts)), preset: json && json.preset };
+    const o = Object.assign({}, opts, { releases: !!(json && !Array.isArray(json) && json.release_tags === true) });
+    return { rows: runs.filter((x) => x && typeof x === 'object').map((x) => row(x, link, o)), preset: json && json.preset };
   }
 
   const api = { parse, row, drafterOf, gpuName };

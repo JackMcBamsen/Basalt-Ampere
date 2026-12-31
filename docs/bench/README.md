@@ -54,7 +54,8 @@ Both readers work in the browser and in Node.
 `index.json` is not committed; it is built when the site is deployed, so a run's pull request only adds
 its own file. A Pages workflow needs three steps after the checkout:
 
-1. `python3 tools/build_ampere_bench_index.py --dir docs/ampere-community --out docs/ampere-community/index.json`
+1. `python3 tools/build_ampere_bench_index.py --dir docs/ampere-community --out docs/ampere-community/index.json --release-tags origin`
+   (`--release-tags` names each run's engine by the release tag on its commit, for example `v0.12.0-ampere.2`; leave it out to show `engine_version` only)
 2. Upload `docs/` as the Pages artifact (`actions/upload-pages-artifact`, `path: docs`).
 3. Deploy it (`actions/deploy-pages`), with Settings → Pages → Source set to "GitHub Actions".
 
@@ -74,7 +75,9 @@ Where the files come from:
 Each entry of `index.json` (or run file) becomes one row: `gpus` gives the GPU label (`RTX 3060`,
 `2× RTX 3090`, or `RTX 3090 + RTX 3080` for mixed cards) and the per-card details; `prefill_16k_tps`,
 `prefill_64k_tps`, `decode_conv_tps`, `decode_struct_tps`, `decode_prose_tps`, `decode_tps` and the
-`accept_*` / `draft_len_*` fields give the measures; `engine_version` (or `commit`), `submitter`, `date`,
+`accept_*` / `draft_len_*` fields give the measures; the version is `release` (the release tag on the run's
+commit, added by `--release-tags`; `engine_version (untagged)` for another commit in such an index), else
+`engine_version` (or `commit`); `submitter`, `date`,
 `kv`, `engine_args` and `notes` are shown as they are. The drafter is read from `--drafter` in
 `engine_args`; the preset's own choice shows as empty. Fields the page does not know are ignored.
 

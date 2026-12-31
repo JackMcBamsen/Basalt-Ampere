@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Validate an Ampere community benchmark directory and bundle runs into one JSON index (stdlib only).
 
-    build_ampere_bench_index.py [--dir DIR] [--out FILE] [--dry-run] [--check]
+    build_ampere_bench_index.py [--dir DIR] [--out FILE] [--release-tags REMOTE] [--dry-run] [--check]
     build_ampere_bench_index.py --reference-blackwell UPSTREAM_DIR --ampere-dir DIR --out FILE
 
 Validates DIR with tools/check_benchmarks.py first; exits 1 on any schema, formatting, or duplicate-setup error.
 Each entry in the output's "runs" list contains "id", "path", and all fields from its validated run file, sorted
 deterministically by (model, id).
+
+With --release-tags REMOTE, the release tags of REMOTE (`git ls-remote --tags`) name the engine of each run: a run
+whose commit is a release tag's commit gets "release" (for example "v0.12.0-ampere.2"), and the index gets
+"release_tags": true so the page can tell an untagged commit from an index built without tags. When git or the
+remote cannot be reached, the index is built without release names and a warning is printed.
 
 In --reference-blackwell mode, extracts a deduplicated set of recent single-GPU Blackwell (sm_120) reference runs
 from UPSTREAM_DIR (docs/community) for models present in AMPERE_DIR, keeping the newest/fastest run per
@@ -16,6 +21,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +34,9 @@ SCHEMA_VERSION = 1
 DEFAULT_DIR = "docs/ampere-community"
 DEFAULT_OUT = "docs/ampere-community/index.json"
 MIN_BLACKWELL_VERSION = (0, 11, 0)
+RELEASE_TAG_RE = re.compile(r"^v?\d+\.\d+\.\d+")  # release-like tag names only (not "nightly" and the like)
+LS_REMOTE_RE = re.compile(r"^([0-9a-f]{40}(?:[0-9a-f]{24})?)\s+refs/tags/(\S+?)(\^\{\})?$")  # SHA-1 or SHA-256
+COMMIT_RE = re.compile(r"^[0-9a-f]{7,64}$")
 BLACKWELL_GPU_RE = re.compile(r"\b(?:RTX\s+50\d{2}|RTX\s+PRO\s+\d+\s+Blackwell|GB10)\b", re.IGNORECASE)
 
 
@@ -49,8 +58,59 @@ def _version_tuple(version_str):
     return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else (0, 0, 0)
 
 
-def build_index(root):
-    """Validate root and return (problems, index_dict)."""
+def _natural_key(name):
+    """Sort key that orders numbers by value: v0.12.0-ampere.10 after v0.12.0-ampere.9."""
+    return [(0, int(t), "") if t.isdigit() else (1, 0, t) for t in re.findall(r"\d+|\D+", name)]
+
+
+def parse_ls_remote(text):
+    """`git ls-remote --tags` output -> {full commit sha: [release tag names]}.
+
+    An annotated tag is listed twice: the tag object, and (with ^{}) the commit it points at; the commit is the
+    one kept. A lightweight tag is listed once, with its commit. Tags that are not release-like are left out."""
+    direct, peeled = {}, {}
+    for line in text.splitlines():
+        m = LS_REMOTE_RE.match(line.strip())
+        if not m:
+            continue
+        sha, name, peel = m.groups()
+        (peeled if peel else direct)[name] = sha
+    commits = {}
+    for name in sorted(direct, key=_natural_key):
+        if RELEASE_TAG_RE.match(name):
+            commits.setdefault(peeled.get(name, direct[name]), []).append(name)
+    return commits
+
+
+def release_tags(remote):
+    """Release tags of remote, as parse_ls_remote gives them; None when git or the remote cannot be reached."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-remote", "--tags", remote],
+            capture_output=True, text=True, timeout=60, check=True,
+            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"warning: no release names: git ls-remote --tags {remote} failed ({e})", file=sys.stderr)
+        return None
+    return parse_ls_remote(out)
+
+
+def release_of(commit, tags):
+    """The newest release tag on the run's commit (a short or full sha), or None.
+
+    None too for a value that is not a sha, or a short sha that is the start of more than one tagged commit."""
+    c = str(commit or "").strip().lower()
+    if not COMMIT_RE.match(c) or not tags:
+        return None
+    hits = [sha for sha in tags if sha.startswith(c)]
+    if len(hits) != 1:
+        return None
+    return max(tags[hits[0]], key=_natural_key)
+
+
+def build_index(root, tags=None):
+    """Validate root and return (problems, index_dict). tags: from release_tags(), or None for no release names."""
     problems, rows = check_benchmarks.check_dir(root, fix=False)
     if problems:
         return problems, None
@@ -59,12 +119,19 @@ def build_index(root):
     preset_data = check_benchmarks.loads_strict(check_benchmarks.read_text(preset_path))
 
     entries = [_format_entry(rel, row) for rel, row in rows]
+    if tags is not None:
+        for e in entries:
+            name = release_of(e.get("commit"), tags)
+            if name:
+                e["release"] = name
     entries.sort(key=lambda e: (e.get("model", ""), e["id"]))
     index = {
         "schema_version": SCHEMA_VERSION,
         "preset": preset_data["preset"],
         "runs": entries,
     }
+    if tags is not None:
+        index["release_tags"] = True
     return [], index
 
 
@@ -150,6 +217,11 @@ def main(argv=None):
         default=DEFAULT_DIR,
         help=f"Ampere directory whose models filter --reference-blackwell (default: {DEFAULT_DIR})",
     )
+    parser.add_argument(
+        "--release-tags",
+        metavar="REMOTE",
+        help="name each run's engine by the release tag of REMOTE (a git remote or URL) on its commit",
+    )
     parser.add_argument("--dry-run", action="store_true", help="validate and build in memory without writing")
     parser.add_argument("--check", action="store_true", help="exit 1 if --out does not match the freshly built index")
     args = parser.parse_args(argv)
@@ -158,11 +230,16 @@ def main(argv=None):
         print("error: --dry-run and --check cannot be combined", file=sys.stderr)
         return 2
 
+    if args.reference_blackwell and args.release_tags:
+        print("error: --release-tags applies to --dir only, not to --reference-blackwell", file=sys.stderr)
+        return 2
+
     if args.reference_blackwell:
         problems, index = build_blackwell_reference_index(args.reference_blackwell, args.ampere_dir)
         label = args.reference_blackwell
     else:
-        problems, index = build_index(args.dir)
+        tags = release_tags(args.release_tags) if args.release_tags else None
+        problems, index = build_index(args.dir, tags)
         label = args.dir
 
     if problems:
