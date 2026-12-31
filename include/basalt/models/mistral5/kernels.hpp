@@ -269,13 +269,58 @@ void gdp_gate_norm(const float* x, const float* gate, int64_t ld, const float* w
 // ---- the sparse MQA ---------------------------------------------------------------------------------------------------
 
 /// A cache row's format: the release's FP8 (E4M3 codes, a power-of-two scale per 128 values), int8 (an absmax/127 scale per
-/// 128 values), or BF16 (no cache of a session, only the parity tests).
-enum class KvFmt : int { Fp8 = 0, Int8 = 1, Bf16 = 2 };
-/// Bytes of one cached position: key then value, 256 values each, then 4 fp32 scales (key's two, value's two) unless BF16.
+/// 128 values), BF16 (no cache of a session, only the parity tests), NVFP4 (E2M1 codes and an E4M3 scale per 16 values, of
+/// keys and values turned by the 256-point Hadamard transform), or K8v4 (FP8 keys beside NVFP4 values: rounding the keys to
+/// 4 bits costs the model far more than rounding the values, docs/precision/mistral5-kv4.md).
+enum class KvFmt : int { Fp8 = 0, Int8 = 1, Bf16 = 2, Nvfp4 = 3, K8v4 = 4 };
+/// A format by the name --kv gives it.
+constexpr const char* kv_name(KvFmt f) {
+    switch (f) {
+        case KvFmt::Fp8: return "fp8";
+        case KvFmt::Int8: return "int8";
+        case KvFmt::Bf16: return "bf16";
+        case KvFmt::Nvfp4: return "nvfp4";
+        case KvFmt::K8v4: return "k8v4";
+    }
+    return "?";
+}
+/// The format of a row's keys, and of its values.
 #ifdef __CUDACC__
 __host__ __device__
 #endif
-constexpr size_t kv_row_bytes(KvFmt f) { return f == KvFmt::Bf16 ? 4 * (size_t) kSdsaHeadDim : 2 * (size_t) kSdsaHeadDim + 16; }
+constexpr KvFmt key_fmt(KvFmt f) { return f == KvFmt::K8v4 ? KvFmt::Fp8 : f; }
+#ifdef __CUDACC__
+__host__ __device__
+#endif
+constexpr KvFmt value_fmt(KvFmt f) { return f == KvFmt::K8v4 ? KvFmt::Nvfp4 : f; }
+/// Bytes of one cached position. FP8, int8: key then value, a byte each of 256 values, then 4 fp32 scales (key's two,
+/// value's two). BF16: key then value. NVFP4: the key's codes (two to a byte, the even value low), the value's, then 16
+/// scale bytes of each. K8v4: the key's 256 bytes, the value's codes and 16 scale bytes, the key's two fp32 scales, 8 bytes unused.
+#ifdef __CUDACC__
+__host__ __device__
+#endif
+constexpr size_t kv_row_bytes(KvFmt f) {
+    constexpr size_t D = kSdsaHeadDim;
+    return f == KvFmt::Bf16 ? 4 * D : f == KvFmt::Nvfp4 ? D + D / 8 : f == KvFmt::K8v4 ? D + D / 2 + D / 16 + 16 : 2 * D + 16;
+}
+/// The byte of a row where part 0 (key) or 1 (value) has its codes, and its scales.
+#ifdef __CUDACC__
+__host__ __device__
+#endif
+constexpr size_t kv_codes_at(KvFmt f, int part) {
+    constexpr size_t D = kSdsaHeadDim;
+    if (part == 0) return 0;
+    return f == KvFmt::Bf16 ? 2 * D : f == KvFmt::Nvfp4 ? D / 2 : D;
+}
+#ifdef __CUDACC__
+__host__ __device__
+#endif
+constexpr size_t kv_scales_at(KvFmt f, int part) {
+    constexpr size_t D = kSdsaHeadDim;
+    if (f == KvFmt::Nvfp4) return D + (part ? D / 16 : 0);
+    if (f == KvFmt::K8v4) return D + D / 2 + (part ? 0 : D / 16);
+    return 2 * D + (part ? 8 : 0);
+}
 /// Bytes of one indexer key: 128 E4M3 codes and an fp32 power-of-two scale.
 constexpr size_t kIdxRowBytes = kIdxDim + 4;
 

@@ -122,6 +122,20 @@ int main() {
             ++failures;
         }
     }
+    {
+        auto named = ask;
+        named.host_available = available;
+        for (const char* kv : {"fp8", "int8", "k8v4", "nvfp4", "k8v5"}) {
+            named.kv = kv;
+            basalt::model::MemoryPlan p;
+            basalt::models::mistral5::plan_memory(named, p);
+            const bool taken = p.reason.empty() && p.kv == kv;
+            if (taken != (std::string(kv) != "k8v5")) {
+                std::fprintf(stderr, "--kv %s: plan kv '%s', reason '%s'\n", kv, p.kv.c_str(), p.reason.c_str());
+                ++failures;
+            }
+        }
+    }
     const auto check = [&](uint64_t budget, int ram, int gpu, int cache = 0, int peer = 0) {
         ask.req.resident_budget = budget;
         ask.req.expert_cache = cache;

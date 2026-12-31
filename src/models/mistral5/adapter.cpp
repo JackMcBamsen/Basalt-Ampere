@@ -76,8 +76,9 @@ public:
     // the prompt paths' handles (prompt.cpp, prompt_tp2_helpers.hpp) and the image encoder's set their workspace after
     // their stream
     bool blas_own_workspaces() const override { return true; }
-    // --kv: the sparse attention's caches, the release's FP8 rows or int8 rows of the same size
-    model::KvFormats kv_formats() const override { return {{"fp8"}, {"int8"}}; }
+    // --kv: the sparse attention's caches, the release's FP8 rows, int8 rows of the same size, or the smaller rows with
+    // NVFP4 values (k8v4) or NVFP4 keys and values
+    model::KvFormats kv_formats() const override { return {{"fp8"}, {"int8"}, {"k8v4", true}, {"nvfp4", true}}; }
     bool kv_resident_host() const override { return true; }
     // --draft-vocab: the MTP head's tokens; --diag-tensor-link: the tensor pair's link
     bool apply_flag(const model::FlagRow& row, const model::FlagValue& value, model::FlagArgs&, program::CommonOptions&, int&) const override {
