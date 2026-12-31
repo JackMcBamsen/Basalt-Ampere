@@ -29,6 +29,9 @@ Nothing is rounded twice: every MXFP8 tensor comes from the BF16 checkpoint in o
   either card. A greedy reply can depend on expert placement because the CPU and GPU products round differently.
   This also applies when automatic placement moves work to temporary GPU copies during a reply.
   Copying the drafter's RAM experts can change its proposals. The target still verifies every token.
+- **MXFP4 experts below sm_89:** with a second card that computes its own prompt experts, each card sums its part of a
+  row in FP32 and the norm is applied to the joined row, so a joined row can differ in the last bits from one a single
+  card sums.
 - **GGUF experts below sm_89:** on a card, decode and prompts read 8-bit activations (q8_1) against the stored blocks. Where a
   prompt chunk copies in whole layers, its rows go through the batched MMQ kernels, sorted by expert; where it copies in only the
   experts its rows chose, through decode's kernels. With a second card that computes its own experts, each card sums its part of
