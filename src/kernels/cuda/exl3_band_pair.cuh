@@ -811,6 +811,7 @@ exl3_pair_bands_v8_kernel(PairV8Args a) {
 }
 
 // Device-planned band-pair multi-rate PAIR1 stage for exl3_expert_grouped_v8_dev (W16 and W18).
+// Launched from sm_89 up only (exl3_kernels.cu: below it every device-planned grid takes the rows kernel).
 template<int NWARP>
 __device__ __forceinline__ void exl3_pair_bands_v8_dev_stage(const PairV8DevArgs& a, unsigned bx, unsigned by,
                                                              float (*part)[NWARP][8][16],
