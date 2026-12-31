@@ -27,19 +27,19 @@ Measured standalone on a single NVIDIA RTX 3090 (24 GB) running **Qwen4-35B-A3B*
 
 - **Peak coding throughput:** `UD-IQ3_XXS` reaches **301 t/s** on coding prompts with DFlash 2 while staying 100% resident in 24 GB VRAM alongside 65K context and dynamic vision.
 
-### Multi-Model Benchmarks on Single RTX 3090 (24 GB, `sm_86`)
+### `v0.12.0-ampere.4` Multi-Model Benchmarks on Single RTX 3090 (24 GB, `sm_86`)
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/ampere-models-dark.png"><img src="assets/ampere-models-light.png" alt="RTX 3090 Multi-Model Benchmarks" width="760"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/ampere-models-dark.png"><img src="assets/ampere-models-light.png" alt="RTX 3090 v0.12.0-ampere.4 Multi-Model Benchmarks" width="760"></picture></p>
 
-Standardized cold runs with `basalt-bench --community` (`community-1` preset, 64K context, `--kv int8`) on a single RTX 3090 (400 W, CUDA 13.5, AVX2 host with 62 GiB RAM; exact JSON rows in [docs/ampere-community/runs/](docs/ampere-community/runs/) and live on the [Community Benchmark Dashboard](https://dunkman.github.io/Basalt-Ampere/bench/)):
+Standardized cold runs with `basalt-bench --community` (`community-1` preset, 64K context, `--kv int8`) on the official `v0.12.0-ampere.4` Linux `sm_86` release (`223fe496f0`) using a single RTX 3090 (400 W, driver `595.112.13`, CUDA 13.5, AVX2 host with 62 GiB RAM; exact JSON rows in [docs/ampere-community/runs/](docs/ampere-community/runs/) and live on the [Community Benchmark Dashboard](https://dunkman.github.io/Basalt-Ampere/bench/)):
 
 | Model / Pack | Loaded | 16K Prefill | 64K Prefill | `conv` Decode | `struct` Decode | `prose` Decode | Accept (`conv` / `struct`) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Muse-Glimmer-1.5-30B `NVFP4`** *(DFlash 2, 100% VRAM)* | 16.3 GiB | **3,213 t/s** | **2,826 t/s** | **148 t/s** | **791 t/s** | **93 t/s** | 23.1% / 95.9% |
-| **Mistral 5 Nano `MXFP4`** *(MTP, 24 GB VRAM + RAM)* | 52.0 GiB | **2,509 t/s** | **4,316 t/s** | **162 t/s** | **674 t/s** | **172 t/s** | 48.0% / 96.4% |
-| **Qwen4-35B-A3B `NVFP4`** *(DFlash 2)* | 31.4 GiB | **3,271 t/s** | **5,542 t/s** | **260 t/s** | **548 t/s** | **208 t/s** | 59.3% / 92.1% |
-| **Qwen4-35B-A3B `STQ-4.000bpw-24GB`** *(DFlash 2)* | 31.5 GiB | **3,087 t/s** | **7,450 t/s** | **230 t/s** | **448 t/s** | **182 t/s** | 61.9% / 94.0% |
-| **Qwen4-35B-A3B `UD-Q4_K_M`** *(DFlash 2, VRAM + RAM)* | 37.3 GiB | **5,511 t/s** | **6,854 t/s** | **205 t/s** | **417 t/s** | **175 t/s** | 57.4% / 91.9% |
+| **Muse-Glimmer-1.5-30B `NVFP4`** *(DFlash 2, 100% VRAM)* | 16.3 GiB | **3,216 t/s** | **2,827 t/s** | **129 t/s** | **791 t/s** | **101 t/s** | 19.4% / 96.0% |
+| **Mistral 5 Nano `MXFP4`** *(MTP, 24 GB VRAM + RAM)* | 52.0 GiB | **2,529 t/s** | **4,594 t/s** | **162 t/s** | **727 t/s** | **179 t/s** | 45.6% / 97.2% |
+| **Qwen4-35B-A3B `STQ-4.000bpw-24GB`** *(DFlash 2)* | 31.5 GiB | **3,736 t/s** | **5,676 t/s** | **270 t/s** | **591 t/s** | **226 t/s** | 59.2% / 94.6% |
+| **Qwen4-35B-A3B `NVFP4`** *(DFlash 2)* | 31.4 GiB | **3,177 t/s** | **5,346 t/s** | **247 t/s** | **545 t/s** | **207 t/s** | 59.2% / 92.2% |
+| **Qwen4-35B-A3B `UD-Q4_K_M`** *(DFlash 2, VRAM + RAM)* | 37.3 GiB | **4,599 t/s** | **6,318 t/s** | **229 t/s** | **436 t/s** | **172 t/s** | 63.6% / 92.1% |
 
 - **Community benchmarks & cross-gen comparisons:** Browse all submitted Ampere runs (plus optional side-by-side **Basalt-Ada** 40-series and **Blackwell** 50-series reference comparisons) on the [Ampere Benchmarks Dashboard](https://dunkman.github.io/Basalt-Ampere/bench/), or see [docs/ampere-community.md](docs/ampere-community.md) to submit runs from 3060 / 3080 / 3090 / A4000 / A6000 / A100 cards.
 
