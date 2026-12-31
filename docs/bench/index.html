@@ -69,6 +69,8 @@ a { color: var(--acc); }
 .btn:hover, .btn[aria-pressed=true] { background: var(--acc); color: var(--acc-ink); }
 .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+.frow { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } /* the toggles and Clear filters always on their own line under the selects */
+.frow .chk { padding-bottom: 0; }
 .filters label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 3px; }
 select, input[type=search] { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; min-width: 9em; }
 .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin-bottom: 14px; }
@@ -157,10 +159,12 @@ footer { color: var(--muted); font-size: 13px; margin-top: 18px; text-align: cen
     <label>Quant<select id="f-quant" aria-label="Quantization"></select></label>
     <label>Drafter<select id="f-drafter" aria-label="Drafter"></select></label>
     <label>Measure<select id="metric" aria-label="Measure"></select></label>
+    <div class="frow">
     <label class="chk"><input type="checkbox" id="legacy"> Show legacy runs</label>
     <label class="chk" title="Overlay optional Basalt-Ada (RTX 40-series / sm_89) community-1 reference runs"><input type="checkbox" id="ref-ada"> Compare: Basalt-Ada (40-series)</label>
     <label class="chk" title="Overlay deduplicated upstream Basalt (RTX 50-series / sm_120) community-1 reference runs"><input type="checkbox" id="ref-blackwell"> Compare: Blackwell (50-series)</label>
     <button class="btn" type="button" id="clear">Clear filters</button>
+    </div>
   </div>
 
   <div class="grid">
