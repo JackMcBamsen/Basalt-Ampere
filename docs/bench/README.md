@@ -36,6 +36,9 @@ What the page does:
   record the pack file), which settings the run did not record, and the `doctor` and `serve` commands. Checked with
   `basalt doctor --config` on v0.11.0-ampere.4.
 - One page per GPU: `…/bench/?gpu=RTX%203060` shows only that card. The "best per GPU" chart links to these pages.
+- The Basalt theme: the page adopts the colours and type of the Basalt web console (`serve/web/app.css`) and
+  basaltllm.com: basalt greys, the ember accent, Geist and Geist Mono, mono capital column heads. The console is dark
+  only; the light mode keeps the same family with the deeper ember. The GPU colours of the charts stay the page's own.
 - Light and dark mode; the filters go into the address bar, so a view can be linked.
 
 ## Files
@@ -46,6 +49,7 @@ What the page does:
 | `bench-community.js` | Turns `index.json` entries (or run files) into rows. |
 | `bench-md.js` | Reads the legacy Markdown tables into rows. |
 | `vendor/d3.v7.9.0.min.js` | d3 for the charts (ISC licence, `vendor/LICENSE-d3.txt`). |
+| `fonts/` | Geist and Geist Mono, copies of `serve/web/fonts` (SIL Open Font License 1.1, `fonts/OFL.txt`). Pages publishes only `docs/`, so the page carries its own copy. |
 
 Both readers work in the browser and in Node.
 
