@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p docs/ampere-community/runs docs/ampere-community/ada-ref/runs
           python3 tools/check_benchmarks.py docs/ampere-community
-          python3 tools/build_ampere_bench_index.py --dir docs/ampere-community --out docs/ampere-community/index.json
+          python3 tools/build_ampere_bench_index.py --dir docs/ampere-community --out docs/ampere-community/index.json --release-tags origin
           python3 tools/check_benchmarks.py docs/ampere-community/ada-ref
           python3 tools/build_ampere_bench_index.py --dir docs/ampere-community/ada-ref --out docs/ampere-community/ada-index.json
           python3 tools/build_ampere_bench_index.py --reference-blackwell docs/community --ampere-dir docs/ampere-community --out docs/ampere-community/blackwell-index.json
