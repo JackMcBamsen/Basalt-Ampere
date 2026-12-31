@@ -46,7 +46,7 @@ window.BENCH = {
 <style>
 /* The Basalt theme, adopted from the Basalt web console (serve/web/app.css) and basaltllm.com: basalt greys, ember accent, Geist.
    The console is dark only; the light theme keeps the same family with the deeper ember for contrast on light grounds.
-   The GPU colours of the charts and the Ada and Blackwell reference colours are the page's own. */
+   The GPU colours of the charts and the reference colours are the page's own. */
 @font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-wght.woff2) format("woff2"); }
 @font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url(fonts/geist-mono-latin-wght.woff2) format("woff2"); }
 :root { --font-sans: "Geist", "Helvetica Neue", Arial, sans-serif; --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
@@ -281,6 +281,7 @@ async function load() {
   if (LOCK_GPU) S.f.gpu_label = LOCK_GPU;
   const ids = new Set(S.rows.map((r) => r.id)); S.cmp = [...new Set(rawCmp.filter((x) => ids.has(x)))].slice(0, CMP_MAX); // a run once, however often the link names it
   init();
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => draw()); // chart gutters are measured from the label text: measure again in the loaded font
 }
 
 const pool = () => S.rows.filter((r) => (S.legacy || !r.legacy) && (!r.ref || S.refs[r.ref]));
