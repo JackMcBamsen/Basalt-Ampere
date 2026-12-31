@@ -65,8 +65,7 @@ void PromptPath::open_peer_run() {
     const Geometry& g = m_.geo();
     const bool mxfp4_pack = std::all_of(m_.pack().experts.begin(), m_.pack().experts.begin() + g.n_moe,
                                         [](const ExpertLayer& e) { return e.mxfp4(); });
-    // GGUF packs keep the earlier gate: with card-to-card access their homes are still copied in
-    if (tier->peers().size() != 1 || !(gguf_int8_ || mxfp4_pack) || (gguf_int8_ && direct_[0])) return;
+    if (tier->peers().size() != 1 || !(gguf_int8_ || mxfp4_pack)) return;
     const int NE = g.n_expert, NL = g.n_moe, k = g.n_used, LT = g.n_latent, F = g.n_ff_exp;
     constexpr int B = PeerRun::kBlock;
     const int64_t P = (int64_t) B * k, Q = PeerRun::kPairs;
