@@ -63,8 +63,8 @@ void PromptPath::close_peer_run() {
 void PromptPath::open_peer_run() {
     core::ExpertTier* tier = m_.tier();
     const Geometry& g = m_.geo();
-    const bool mxfp4_pack = std::all_of(m_.pack().experts.begin(), m_.pack().experts.begin() + g.n_moe,
-                                        [](const ExpertLayer& e) { return e.mxfp4(); });
+    const bool mxfp4_pack = kPreSm89 && std::all_of(m_.pack().experts.begin(), m_.pack().experts.begin() + g.n_moe,
+                                                    [](const ExpertLayer& e) { return e.mxfp4(); });
     if (tier->peers().size() != 1 || !(gguf_int8_ || mxfp4_pack)) return;
     const int NE = g.n_expert, NL = g.n_moe, k = g.n_used, LT = g.n_latent, F = g.n_ff_exp;
     constexpr int B = PeerRun::kBlock;
