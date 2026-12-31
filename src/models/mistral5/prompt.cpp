@@ -1037,6 +1037,8 @@ void PromptPath::start(cudaStream_t st) {
     cudaEventRecord(done_[1], st);
     timed_rows_ = 0;
     pass_timed_ = pass_ev_[1] && cudaEventRecord(pass_ev_[0], st) == cudaSuccess;
+    // this pass's copies as its own judgement counted them: the count the ratio is applied to (the room it borrows is not in it)
+    pass_copies_ = pass_timed_ ? judged_copies_ : 0, judged_copies_ = 0;
 }
 
 // The one-matrix plan of a chunk's `rows` rows (bounds {0, rows} and its GEMM blocks), written when the rows change.
