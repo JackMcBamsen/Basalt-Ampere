@@ -44,23 +44,29 @@ window.BENCH = {
 };
 </script>
 <style>
-:root, .light { --bg: #ffffff; --panel: #f6f6f4; --line: #e0dfdb; --fg: #1c1c1e; --muted: #66656b; --acc: #0b7380; --acc-bg: rgba(11,115,128,.09); --acc-ink: #ffffff;
-  --axis: #a9a8ad; --grid: #ecebe8; --pop: #ffffff; --shadow: 0 6px 20px rgba(0,0,0,.12); color-scheme: light; }
-.dark { --bg: #1b1b1d; --panel: #242428; --line: #3a3a40; --fg: #ececef; --muted: #a4a4ad; --acc: #46c6d6; --acc-bg: rgba(70,198,214,.14); --acc-ink: #0f2a2e;
-  --axis: #6c6c75; --grid: #34343a; --pop: #2c2c31; --shadow: 0 6px 20px rgba(0,0,0,.5); color-scheme: dark; }
+/* The Basalt theme, adopted from the Basalt web console (serve/web/app.css) and basaltllm.com: basalt greys, ember accent, Geist.
+   The console is dark only; the light theme keeps the same family with the deeper ember for contrast on light grounds.
+   The GPU colours of the charts and the Ada and Blackwell reference colours are the page's own. */
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url(fonts/geist-latin-wght.woff2) format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url(fonts/geist-mono-latin-wght.woff2) format("woff2"); }
+:root { --font-sans: "Geist", "Helvetica Neue", Arial, sans-serif; --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+:root, .light { --bg: #fbfaf8; --panel: #f3f2ef; --line: #e2e0db; --fg: #12161a; --muted: #56616c; --acc: #b8401a; --acc-bg: rgba(184,64,26,.08); --acc-ink: #ffffff;
+  --axis: #9aa4ad; --grid: #eceae6; --pop: #ffffff; --shadow: 0 6px 20px rgba(0,0,0,.12); color-scheme: light; }
+.dark { --bg: #090b0d; --panel: #0c0f12; --line: #1a2026; --fg: #e9ecee; --muted: #a7b0b8; --acc: #ff7a3d; --acc-bg: rgba(255,122,61,.12); --acc-ink: #090b0d;
+  --axis: #56616c; --grid: #14191e; --pop: #12161a; --shadow: 0 6px 20px rgba(0,0,0,.6); color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
+body { margin: 0; font: 15px/1.45 var(--font-sans); color: var(--fg); background: var(--bg); }
 main { padding: 20px 24px 32px; }
-h1 { font: 600 28px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 6px; }
-h2 { font-size: 17px; margin: 0 0 10px; }
+/* headings, labels and column heads as on basaltllm.com: a mono capital eyebrow in the accent, a large tight title, mono capital column heads */
+.eyebrow { font: 500 12px/1.4 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--acc); margin: 0 0 6px; }
+h1 { font: 700 40px/1.12 var(--font-sans); letter-spacing: -.04em; margin: 0 0 10px; }
+h2 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 10px; }
 a { color: var(--acc); }
 .lede { color: var(--muted); margin: 0 0 14px; max-width: 110ch; }
 .top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
-.btn { white-space: nowrap; padding: 5px 12px; border: 1px solid var(--acc); border-radius: 6px; background: var(--acc-bg); color: var(--acc); font: inherit; font-weight: 500; cursor: pointer; }
+.btn { white-space: nowrap; padding: 5px 12px; border: 1px solid var(--acc); border-radius: 6px; background: var(--acc-bg); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; } /* accent ring, text in the text colour */
 .btn:hover, .btn[aria-pressed=true] { background: var(--acc); color: var(--acc-ink); }
-.btn.primary { background: var(--acc); color: var(--acc-ink); }
-.btn.primary:hover { filter: brightness(1.12); }
 .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
 .filters label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 3px; }
@@ -81,7 +87,8 @@ select, input[type=search] { padding: 5px 8px; border: 1px solid var(--line); bo
 th { z-index: 2; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th { position: sticky; top: 0; background: var(--panel); text-align: left; white-space: nowrap; padding: 0; border-bottom: 1px solid var(--line); }
-th button { all: unset; display: block; padding: 7px 9px; cursor: pointer; }
+th button { all: unset; display: block; padding: 8px 9px; cursor: pointer; }
+#tbl thead th { font: 500 12px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 th[aria-sort=ascending] button::after { content: " \25B2"; } th[aria-sort=descending] button::after { content: " \25BC"; }
 td { padding: 5px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 td.n, th.n { text-align: right; }
@@ -90,11 +97,12 @@ tr.open td { background: var(--acc-bg); }
 tr.detail td { white-space: normal; cursor: default; background: var(--panel); padding: 10px 14px 14px 2.5em; }
 tr.detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0; }
 tr.detail dt { color: var(--muted); } tr.detail dd { margin: 0; }
-code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+code { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+td.n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; } /* numbers in the console's mono, digits in columns */
 .err { color: #ee7a6b; }
 .chk { flex-direction: row !important; align-items: center; gap: 6px !important; color: var(--fg) !important; font-size: 14px !important; padding-bottom: 6px; cursor: pointer; }
 .chk input { width: 16px; height: 16px; accent-color: var(--acc); margin: 0; }
-.badge { display: inline-block; font-size: 12px; line-height: 1.3; padding: 0 7px; border-radius: 9px; border: 1px solid var(--acc); color: var(--acc); background: var(--acc-bg); }
+.badge { display: inline-block; font-size: 12px; line-height: 1.3; padding: 0 7px; border-radius: 9px; border: 1px solid var(--acc); color: var(--fg); background: var(--acc-bg); }
 .badge.legacy { border: 1px dashed var(--muted); color: var(--muted); background: transparent; }
 .badge.ada { border-color: #d49b2a; color: #e2b14a; background: rgba(212,155,42,.13); }
 .light .badge.ada { color: #8c5f08; background: rgba(212,155,42,.12); }
@@ -133,6 +141,7 @@ footer { color: var(--muted); font-size: 13px; margin-top: 18px; text-align: cen
 <main>
   <div class="top">
     <div>
+      <p class="eyebrow">Community</p>
       <h1 id="title">Basalt-Ampere benchmarks</h1>
       <p class="lede" id="lede">Loading…</p>
     </div>
@@ -554,12 +563,12 @@ function saveFile(name, text, type) { const u = URL.createObjectURL(new Blob([te
 function exportBar(r) {
   const md = setupMd(r), fname = ('basalt-ampere-setup_' + [r.legacy ? 'legacy' : r.set, r.gpu_label, r.model, r.quant, r.date || r.version].filter(Boolean).join('_')).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 100) + '.md';
   const bar = document.createElement('div'); bar.className = 'xbar';
-  const dl = document.createElement('button'); dl.type = 'button'; dl.className = 'btn primary'; dl.textContent = '⤓ Download set-up';
+  const dl = document.createElement('button'); dl.type = 'button'; dl.className = 'btn'; dl.textContent = '⤓ Download set-up';
   const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn'; cp.textContent = 'Copy set-up';
   const st = document.createElement('span'); st.className = 'note'; st.setAttribute('role', 'status');
   st.textContent = 'Set-up: a Markdown how-to with the hardware, settings and results of this run, and how to repeat it. Basalt config: a basalt_config.json with the run\'s engine settings, to serve the model the same way.';
   dl.onclick = (e) => { e.stopPropagation(); saveFile(fname, md, 'text/markdown'); st.textContent = 'Saved as ' + fname; nb.hidden = true; };
-  const cf = document.createElement('button'); cf.type = 'button'; cf.className = 'btn primary'; cf.textContent = '⤓ Download Basalt config';
+  const cf = document.createElement('button'); cf.type = 'button'; cf.className = 'btn'; cf.textContent = '⤓ Download Basalt config';
   const nb = document.createElement('div'); nb.className = 'notice'; nb.setAttribute('role', 'status'); nb.hidden = true;
   cf.onclick = (e) => { e.stopPropagation(); const k = configInfo(r); saveFile('basalt_config.json', configJson(r), 'application/json');
     nb.innerHTML = `<b>Saved basalt_config.json.</b> Before you start Basalt with it:<ul>`
@@ -645,7 +654,7 @@ function drawCompare() {
       else if (row.kind === 'code' && v) td.innerHTML = `<code>${esc(v)}</code>`; else td.textContent = v || '–'; });
   }
   const bar = $('cmp-bar'); bar.replaceChildren();
-  const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn primary'; cp.textContent = 'Copy as Markdown table';
+  const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn'; cp.textContent = 'Copy as Markdown table';
   const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'btn'; cl.textContent = 'Clear comparison';
   const st = document.createElement('span'); st.className = 'note'; st.setAttribute('role', 'status');
   const mixed = runs.some((r) => r.legacy) && runs.some((r) => !r.legacy);
