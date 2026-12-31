@@ -199,7 +199,7 @@ public:
     /// Whether a read of `rows` rows pays as a routed one.
     bool routed_pays(int rows);
     /// Before a read: its pieces are judged by what is measured and off the card now.
-    void judge_routed() { judged_rows_ = -1; }
+    void judge_routed() { judged_rows_ = -1, judged_copies_ = 0; }   // and a pass that is not judged is not set against an earlier read's copies
     /// The start's last step, after every buffer it cannot do without: the routed reads' host room. It stays, as the experts in RAM do,
     /// until the model is unloaded. Where the system refuses it every read is a pass. False when the card no longer answers after it.
     bool start_routed(std::string& err);
