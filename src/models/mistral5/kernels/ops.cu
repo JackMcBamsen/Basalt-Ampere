@@ -701,9 +701,6 @@ void gdp_scan_prompt(const float* conv, int64_t ld, const float* ab, int64_t ld_
         check("gdp_scan_prompt");
     };
 #endif
-#if BASALT_CUDA_CC == 89
-    unstaged();
-#else
 #if BASALT_CUDA_CC < 90
     // the staged kernel below copies its rows in 16-byte pieces
     if (ld == 0 || ld % 4 || ld_ab % 4 || s.heads * (1 + s.n) % 4 ||
@@ -734,7 +731,6 @@ void gdp_scan_prompt(const float* conv, int64_t ld, const float* ab, int64_t ld_
     if (wide) go.template operator()<8>();
     else go.template operator()<4>();
     check("gdp_scan_prompt");
-#endif
 }
 
 void gdp_gate_norm(const float* x, const float* gate, int64_t ld, const float* w, float eps, int rows, const GdpShape& s,

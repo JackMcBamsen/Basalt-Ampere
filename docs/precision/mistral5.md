@@ -131,6 +131,24 @@ points in top-1 agreement.
 The second card's part alone was measured against the same build with that card's prompt computation switched off, at the same
 placement: +0.00008 ± 0.00012 in KLD and +0.011 ± 0.043 points in top-1 agreement on the 27 conversations.
 
+## Tight staging
+
+With `--prompt-tight-staging` (off by default), a card without room for the prompt path's expert staging keeps a long prompt
+in chunks where slices of a layer's MXFP4 experts fit; the default reads it in
+16-row decode windows. The chunks round activations as [Prompt](#where-each-stage-rounds)
+says, the windows as Decode says, so the flag moves the output further from the reference. Scored paired on the 27 of the
+suite's 417 conversations whose first turn is over 320 tokens (44,355 assistant rows), on an 8 GB RTX 4070 laptop,
+with slices for every read over 320 rows:
+
+| | default | `--prompt-tight-staging` |
+|---|---:|---:|
+| Mean KLD | 0.00475 ± 0.00040 | 0.00607 ± 0.00062 |
+| Top-1 agreement | 97.89 ± 0.14 % | 97.66 ± 0.17 % |
+| PPL ratio | 1.0043 ± 0.0004 | 1.0057 ± 0.0006 |
+
+Paired, with the flag against without: mean KLD +0.00132 ± 0.00027, top-1 −0.23 ± 0.08 points. On a card without room
+for two layers' staging, reads of up to 1,024 rows run as decode windows since then ([prompt](../models/mistral5.md#prompt-and-decode)).
+
 ## Tensor mode
 
 `--gpu-mode tensor` ([GPUs](../configuration/gpus.md#tensor-mode)) splits each layer between two cards and sums the halves:
