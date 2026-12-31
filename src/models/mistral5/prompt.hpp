@@ -199,7 +199,7 @@ public:
     /// Whether a read of `rows` rows pays as a routed one.
     bool routed_pays(int rows);
     /// Before a read: its pieces are judged by what is measured and off the card now.
-    void judge_routed() { judged_rows_ = -1; }
+    void judge_routed() { judged_rows_ = -1, judged_copies_ = 0; }   // and a pass that is not judged is not set against an earlier read's copies
     /// The start's last step, after every buffer it cannot do without: the routed reads' host room. It stays, as the experts in RAM do,
     /// until the model is unloaded. Where the system refuses it every read is a pass. False when the card no longer answers after it.
     bool start_routed(std::string& err);
@@ -469,6 +469,7 @@ private:
     std::vector<int32_t> cnt_, chosen_, job_of_, order_;
     std::vector<char> quant_;
     std::vector<basalt::kernels::cpu::ExpertJobMulti> jobs_;
+    LinkTimes probe_ms_;                            // the link's time an expert as probed at the start, with nothing beside it: a pass's copies
     LinkTimes copy_ms_;                             // measured: the link's time an expert (-1: the probe failed), at the start and by each routed layer,
     cudaEvent_t link_ev_[2] = {nullptr, nullptr};   // around that layer's copies,
     int link_timed_ = 0;                            // so many of them,
@@ -476,6 +477,10 @@ private:
     bool all_locked_ = true;                        // the driver page-locked every layer that has an expert off the card,
     double job_ms_ = 0, units_ = 0;                 // the pool's a full job (0 before its first batch; units_: those of its turn),
     double card_ms_ = 0, card_rows_ = 0;            // and the card's a layer until its choices are back, over as many rows
+    double pass_span_ = 0, pass_over_ = 0;          // a timed pass not yet set against its copies (ms); pass_over() of those so far
+    int pass_span_rows_ = 0;                        // its rows
+    double judged_copies_ = 0;                      // the read just judged: its pass's copies at the probed time (ms); 0 once a pass took it
+    double pass_copies_ = 0, pass_span_copies_ = 0; // that count for the pass now timed, and for pass_span_
     double pass_ms_ = 0;                            // the least a row and layer took in a pass: the card's part is not longer
     cudaEvent_t pass_ev_[2] = {nullptr, nullptr};   // around a pass's layers,
     bool pass_timed_ = false;                       // whether the first is recorded,
